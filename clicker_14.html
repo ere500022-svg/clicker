@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Кликер: монстры</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; margin: 0; }
+  body { background: #1e1e2e; font-family: system-ui, sans-serif; color: #cdd6f4;
+         display: flex; align-items: center; justify-content: center; }
+  .wrap { width: 100%; max-width: 420px; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+  .top { display: flex; justify-content: space-between; align-items: center; font-size: 16px; gap: 8px; }
+  .top b { color: #f5c2e7; }
+  h1 { margin: 0; font-size: 22px; color: #89b4fa; text-align: center; }
+  .arena { position: relative; aspect-ratio: 1; background: #181825; border-radius: 14px;
+           border: 2px solid #45475a; overflow: hidden; touch-action: none; }
+  .monster { position: absolute; width: 72px; height: 72px; border-radius: 50%;
+             display: flex; align-items: center; justify-content: center; font-size: 34px;
+             cursor: pointer; user-select: none; -webkit-user-select: none; touch-action: none;
+             transition: transform .06s ease, opacity .15s ease; }
+  .monster:active { transform: scale(.88); }
+  .monster.dead { opacity: 0; pointer-events: none; }
+  .monster.menu-hidden { display: none; }
+  .hpbar { position: absolute; left: 12px; right: 12px; bottom: 12px; height: 10px;
+           background: #313244; border-radius: 6px; overflow: hidden; }
+  .hpfill { height: 100%; width: 100%; background: #a6e3a1; transition: width .08s linear; }
+  .dmg { position: absolute; font-size: 18px; font-weight: 700; color: #f38ba8;
+         pointer-events: none; animation: up .5s ease-out forwards; }
+  @keyframes up { to { opacity: 0; transform: translateY(-34px); } }
+  .msg { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center;
+         justify-content: center; background: rgba(24,24,37,.92); text-align: center; gap: 8px;
+         font-size: 18px; }
+  .msg button { font-size: 18px; padding: 12px 30px; border: none; border-radius: 10px;
+                background: #89b4fa; color: #1e1e2e; cursor: pointer; font-weight: 700; }
+  .msg.hidden { display: none; }
+  .log { min-height: 20px; font-size: 14px; color: #a6adc8; text-align: center; }
+  .gold { font-size: 14px; color: #f9e2af; text-align: center; min-height: 20px; }
+  .stat { font-size: 12px; color: #6c7086; text-align: center; min-height: 16px; }
+  .snd { position: absolute; top: 8px; right: 10px; font-size: 16px; z-index: 5; pointer-events: none;
+         opacity: .85; }
+
+  .overlay { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center;
+             justify-content: center; background: rgba(30,30,46,.95); text-align: center; gap: 10px;
+             padding: 24px; z-index: 30; }
+  .overlay.hidden { display: none; }
+  .overlay h2 { margin: 0 0 4px; font-size: 26px; color: #89b4fa; }
+  .overlay .sub { font-size: 14px; color: #a6adc8; min-height: 20px; }
+  .overlay button { font-size: 17px; padding: 12px 24px; border: none; border-radius: 10px;
+                    background: #45475a; color: #cdd6f4; cursor: pointer; font-weight: 600;
+                    width: 100%; max-width: 300px; }
+  .overlay button:hover { background: #585b70; }
+  .overlay button.primary { background: #89b4fa; color: #1e1e2e; font-weight: 700; }
+  .save-row { display: flex; gap: 8px; width: 100%; max-width: 300px; align-items: center; }
+  .save-row .info { font-size: 13px; color: #a6adc8; min-width: 84px; text-align: right; flex: 1; }
+  .save-row button { font-size: 15px; padding: 10px 14px; border-radius: 8px; border: none;
+                     background: #313244; color: #cdd6f4; cursor: pointer; flex: 1; }
+  .save-row button.save { background: #a6e3a1; color: #1e1e2e; font-weight: 700; }
+  .hint { font-size: 12px; color: #6c7086; max-width: 300px; line-height: 1.4; }
+
+  .ctl { width: 100%; max-width: 300px; display: flex; flex-direction: column; gap: 6px; }
+  .ctl .row { display: flex; justify-content: space-between; align-items: baseline; }
+  .ctl .row span { font-size: 15px; font-weight: 600; }
+  .ctl .row b { font-size: 16px; color: #f5c2e7; min-width: 44px; text-align: right; }
+  .ctl input[type=range] { width: 100%; accent-color: #89b4fa; }
+  .hint-sm { font-size: 12px; color: #6c7086; }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="top">
+      <span>Уровень <b id="lvl">1</b></span>
+      <button id="menuBtn" style="font-size:14px;padding:6px 12px;border-radius:8px;border:none;background:#45475a;color:#cdd6f4;cursor:pointer;">Меню</button>
+      <span>Здоровье <b id="hp">10</b></span>
+    </div>
+    <h1>Кликер: монстры</h1>
+    <div class="arena" id="arena">
+      <div class="snd" id="snd">🔇</div>
+      <div class="hpbar"><div class="hpfill" id="hpfill"></div></div>
+      <div class="gold" id="gold"></div>
+      <div class="stat" id="stat"></div>
+      <div class="log" id="log"></div>
+      <div class="msg" id="msg"><div id="msgT"></div><button id="next">Дальше</button></div>
+
+      <div class="overlay hidden" id="menu">
+        <h2>Меню</h2>
+        <div class="sub" id="menuSub">Пауза</div>
+        <button class="primary" id="resume">Продолжить</button>
+        <div class="save-row">
+          <button class="save" id="saveBtn">Сохранить</button>
+          <span class="info" id="slotInfo">пусто</span>
+        </div>
+        <button id="resumeSave">Возобновить</button>
+        <button id="settingsBtn">Настройки</button>
+        <button id="reset">Начать заново</button>
+        <div class="hint">Громкость удара и музыки — ползунками в «Настройки» (в %, 0 = молчит).</div>
+      </div>
+
+      <div class="overlay hidden" id="settings">
+        <h2>Настройки</h2>
+        <div class="sub" id="settingsSub">Громкость</div>
+        <div class="ctl">
+          <div class="row"><span>Звук удара</span><b id="hitPct">100%</b></div>
+          <input type="range" id="hitVol" min="0" max="100" step="5" value="100">
+          <div class="hint-sm">0% — молчит · 100% — полная</div>
+        </div>
+        <div class="ctl">
+          <div class="row"><span>Музыка</span><b id="musPct">50%</b></div>
+          <input type="range" id="musVol" min="0" max="100" step="5" value="50">
+          <div class="hint-sm">0% — молчит · 100% — полная</div>
+        </div>
+        <button id="settingsBack">Назад</button>
+        <div class="hint">Значения сохраняются в слоте. Музыка и звук идут после первого тапа по арене — так требует браузер.</div>
+      </div>
+    </div>
+  </div>
+<script>
+(() => {
+  const arena = document.getElementById('arena');
+  const hpEl = document.getElementById('hp');
+  const lvlEl = document.getElementById('lvl');
+  const hpfill = document.getElementById('hpfill');
+  const msg = document.getElementById('msg');
+  const msgT = document.getElementById('msgT');
+  const logEl = document.getElementById('log');
+  const goldEl = document.getElementById('gold');
+  const statEl = document.getElementById('stat');
+  const sndEl = document.getElementById('snd');
+  const menu = document.getElementById('menu');
+  const menuSub = document.getElementById('menuSub');
+  const slotInfo = document.getElementById('slotInfo');
+  const settings = document.getElementById('settings');
+  const settingsSub = document.getElementById('settingsSub');
+  const hitVol = document.getElementById('hitVol');
+  const musVol = document.getElementById('musVol');
+  const hitPct = document.getElementById('hitPct');
+  const musPct = document.getElementById('musPct');
+
+  const SLOT_KEY = 'clickerSlot1';
+  let level = 1, hp, maxHp, monsterEl = null, gold = 0;
+  let paused = false;
+
+  let hitVolume = 100, musicVolume = 50;
+  let audioCtx = null, musicTimer = null, musicStep = 0;
+  let audioReady = false;               /* стал ли контекст реально running после жеста */
+
+  const names = ['Слизень', 'Гоблин', 'Скелет', 'Орк', 'Тролль', 'Дракон'];
+  const emoji = ['🟢','🧌','💀','👹','🧟','🐉'];
+
+  function monsterHp(l) { return Math.round(8 + l * 3.4); }
+  function state() { return { level, hp, gold, hit: hitVolume, music: musicVolume }; }
+  function clamp(v) { return isFinite(v) ? Math.max(0, Math.min(100, v)) : 100; }
+
+  /* --- звук: контекст создаём СРАЗУ при загрузке (не в тапе) --- */
+  function initAudio() {
+    if (audioCtx) return;
+    try {
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    } catch (e) { audioCtx = null; }
+  }
+  initAudio();   /* создаём заранее — в тапе только resume() */
+
+  function unlockAudio() {
+    if (!audioCtx) { initAudio(); }
+    if (audioCtx && audioCtx.state === 'suspended') {
+      audioCtx.resume().then(() => { audioReady = true; updateSndIcon(); }).catch(() => {});
+    } else {
+      audioReady = true;
+    }
+    updateSndIcon();
+    if (musicVolume > 0) startMusic();   /* старт по тому же жесту */
+  }
+
+  function updateSndIcon() {
+    sndEl.textContent = (hitVolume > 0 || musicVolume > 0) && audioReady ? '🔊' : '🔇';
+  }
+
+  function hitSound() {
+    if (hitVolume <= 0 || !audioCtx) return;
+    try {
+      if (audioCtx.state === 'suspended') { audioCtx.resume(); }
+      const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+      o.type = 'square';                       /* прорезается лучше, чем triangle */
+      o.frequency.setValueAtTime(220, audioCtx.currentTime);
+      o.frequency.exponentialRampToValueAtTime(45, audioCtx.currentTime + 0.06);
+      g.gain.setValueAtTime(hitVolume / 100 * 0.22, audioCtx.currentTime);  /* чуть громче */
+      g.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + 0.1);
+      o.connect(g); g.connect(audioCtx.destination);
+      o.start(); o.stop(audioCtx.currentTime + 0.12);
+    } catch (e) {}
+  }
+
+  function startMusic() {
+    if (musicVolume <= 0 || !audioCtx) return;
+    if (musicTimer) return;
+    if (audioCtx.state === 'suspended') { audioCtx.resume(); }
+    const ctx = audioCtx;
+    musicStep = 0;
+    const notes = [110, 130.81, 164.81, 130.81];
+    musicTimer = setInterval(() => {
+      try {
+        if (musicVolume <= 0 || ctx.state === 'closed') { stopMusic(); return; }
+        const n = notes[musicStep % notes.length];
+        const o = ctx.createOscillator(), g = ctx.createGain();
+        o.type = 'sine';
+        o.frequency.setValueAtTime(n, ctx.currentTime);
+        g.gain.setValueAtTime(0.0, ctx.currentTime);
+        g.gain.linearRampToValueAtTime(musicVolume / 100 * 0.05, ctx.currentTime + 0.6);  /* 5% громче */
+        g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 1.5);
+        o.connect(g); g.connect(ctx.destination);
+        o.start(); o.stop(ctx.currentTime + 1.6);
+        musicStep++;
+      } catch (e) {}
+    }, 1200);
+  }
+  function stopMusic() { if (musicTimer) { clearInterval(musicTimer); musicTimer = null; } }
+
+  function saveSlot() { try { localStorage.setItem(SLOT_KEY, JSON.stringify(state())); } catch (e) {} updateSlotInfo(); }
+  function clearSlot() { try { localStorage.removeItem(SLOT_KEY); } catch (e) {} updateSlotInfo(); }
+  function readSlot() {
+    try { const d = JSON.parse(localStorage.getItem(SLOT_KEY) || 'null'); return d && typeof d.level === 'number' && d.level >= 1 ? d : null; }
+    catch (e) { return null; }
+  }
+  function updateSlotInfo() { const d = readSlot(); slotInfo.textContent = d ? 'Ур. ' + d.level : 'пусто'; }
+
+  function writeHash() {
+    try { location.hash = 'L' + level + 'H' + (typeof hp === 'number' ? hp : monsterHp(level)) + 'G' + gold + 'Hv' + hitVolume + 'Mv' + musicVolume; } catch (e) {}
+  }
+  function clearHash() { try { history.replaceState(null, '', window.location.pathname + window.location.search); } catch (e) {} }
+  function readHashState() {
+    try {
+      const m = (location.hash || '').match(/^#?L(\d+)H(\d+)G(\d+)Hv(\d+)Mv(\d+)$/);
+      if (m) { const lv = parseInt(m[1], 10); if (lv >= 1) return { level: lv, hp: parseInt(m[2], 10), gold: parseInt(m[3], 10), hit: clamp(parseInt(m[4], 10)), music: clamp(parseInt(m[5], 10)) }; }
+    } catch (e) {}
+    return null;
+  }
+
+  function openMenu() { paused = true; hideMonster(); menu.classList.remove('hidden'); menuSub.textContent = 'Пауза · уровень ' + level; updateSlotInfo(); }
+  function closeMenu() { menu.classList.add('hidden'); showMonster(); paused = false; }
+  function openSettings() { menu.classList.add('hidden'); settings.classList.remove('hidden'); settingsSub.textContent = 'Громкость · уровень ' + level; reflectVolumes(); }
+  function closeSettings() { settings.classList.add('hidden'); menu.classList.remove('hidden'); }
+
+  function hideMonster() { if (monsterEl) monsterEl.classList.add('menu-hidden'); }
+  function showMonster() { if (monsterEl) monsterEl.classList.remove('menu-hidden'); }
+
+  function reflectVolumes() {
+    hitVol.value = hitVolume; musVol.value = musicVolume;
+    hitPct.textContent = hitVolume + '%'; musPct.textContent = musicVolume + '%';
+    updateSndIcon();
+  }
+  function applyHitVol(v) { hitVolume = clamp(v); reflectVolumes(); writeHash(); }
+  function applyMusVol(v) {
+    musicVolume = clamp(v); reflectVolumes(); writeHash();
+    if (musicVolume > 0) startMusic(); else stopMusic();
+  }
+
+  function hud() {
+    hpEl.textContent = hp;
+    hpfill.style.width = (hp / maxHp * 100) + '%';
+    lvlEl.textContent = level;
+    goldEl.textContent = '🪙 ' + gold;
+    statEl.textContent = 'удар ' + hitVolume + '% · муз. ' + musicVolume + '%';
+    updateSndIcon();
+  }
+
+  function spawn() {
+    maxHp = monsterHp(level);
+    if (typeof hp !== 'number' || hp > maxHp || hp <= 0) hp = maxHp;
+    if (monsterEl) monsterEl.remove();
+    monsterEl = document.createElement('div');
+    monsterEl.className = 'monster';
+    monsterEl.textContent = emoji[Math.min(level-1, emoji.length-1)];
+    const pad = 44;
+    const x = pad + Math.random() * (arena.clientWidth - pad*2 - 72);
+    const y = pad + Math.random() * (arena.clientHeight - pad*2 - 72 - 10);
+    monsterEl.style.left = x + 'px';
+    monsterEl.style.top = y + 'px';
+    arena.appendChild(monsterEl);
+    hud(); writeHash();
+  }
+
+  function hit(e) {
+    if (paused || !monsterEl || monsterEl.classList.contains('dead')) return;
+    unlockAudio();          /* тот же жест, что и удар: контекст резюмится здесь */
+    hp -= 1;
+    hitSound();
+    const d = document.createElement('div');
+    d.className = 'dmg';
+    d.textContent = '-1';
+    const r = arena.getBoundingClientRect();
+    d.style.left = (e.clientX - r.left - 10) + 'px';
+    d.style.top = (e.clientY - r.top - 20) + 'px';
+    arena.appendChild(d);
+    setTimeout(() => d.remove(), 520);
+    hud(); writeHash();
+    if (hp <= 0) {
+      gold += Math.round(5 + level * 1.5);
+      monsterEl.classList.add('dead');
+      clearHash();
+      finish();
+    }
+  }
+  function finish() { msgT.textContent = 'Уровень ' + level + ' пройден! +' + Math.round(5 + level * 1.5) + ' 🪙'; msg.classList.remove('hidden'); }
+
+  function resumeGame() {
+    const d = readSlot() || readHashState();
+    if (!d) { logEl.textContent = 'Нет сохранения — игра с уровня 1'; closeMenu(); return; }
+    level = d.level; hp = typeof d.hp === 'number' ? d.hp : monsterHp(level);
+    gold = typeof d.gold === 'number' ? d.gold : 0;
+    if (typeof d.hit === 'number') hitVolume = clamp(d.hit);
+    if (typeof d.music === 'number') musicVolume = clamp(d.music);
+    closeMenu(); spawn(); reflectVolumes();
+    logEl.textContent = 'Возобновлено: уровень ' + level;
+  }
+
+  document.getElementById('menuBtn').addEventListener('click', openMenu);
+  document.getElementById('resume').addEventListener('click', closeMenu);
+  document.getElementById('saveBtn').addEventListener('click', () => { saveSlot(); writeHash(); logEl.textContent = 'Сохранено (слот 1). Ур. ' + level + ', удар ' + hitVolume + '%, муз. ' + musicVolume + '%'; });
+  document.getElementById('resumeSave').addEventListener('click', resumeGame);
+  document.getElementById('settingsBtn').addEventListener('click', openSettings);
+  document.getElementById('settingsBack').addEventListener('click', closeSettings);
+  document.getElementById('reset').addEventListener('click', () => {
+    level = 1; gold = 0; hitVolume = 100; musicVolume = 50;
+    closeMenu(); clearHash(); spawn(); reflectVolumes();
+    logEl.textContent = 'Новая игра — слот не тронут, громкости 100/50';
+  });
+  document.getElementById('next').addEventListener('click', () => {
+    level += 1; hp = monsterHp(level); msg.classList.add('hidden'); spawn();
+  });
+  hitVol.addEventListener('input', e => applyHitVol(parseInt(e.target.value, 10)));
+  musVol.addEventListener('input', e => applyMusVol(parseInt(e.target.value, 10)));
+  arena.addEventListener('pointerdown', e => {
+    if (e.target.classList.contains('monster')) hit(e);
+    else { unlockAudio(); }           /* тап мимо монстра тоже размораживает звук */
+  });
+
+  window.addEventListener('pagehide', () => { writeHash(); });
+  window.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') writeHash(); });
+
+  const restored = readSlot() || readHashState();
+  if (restored) {
+    level = restored.level; hp = typeof restored.hp === 'number' ? restored.hp : monsterHp(level);
+    gold = typeof restored.gold === 'number' ? restored.gold : 0;
+    if (typeof restored.hit === 'number') hitVolume = clamp(restored.hit);
+    if (typeof restored.music === 'number') musicVolume = clamp(restored.music);
+  }
+  spawn();
+  reflectVolumes();
+})();
+</script>
+</body>
+</html>
